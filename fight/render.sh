@@ -1,0 +1,7 @@
+#!/bin/bash
+# 전체 영상 렌더링: out/audio.wav 가 있어야 한다. 구간을 잘게 나눠 4개씩 병렬로 그린 뒤 합친다.
+set -e; cd "$(dirname "$0")"; mkdir -p out/parts; rm -f out/parts/*
+N=$(node --input-type=module -e "import {DUR} from './src/timeline.js';console.log(Math.round(DUR*30))"); STEP=130
+seq 0 $STEP $((N-1)) | xargs -P 4 -I{} bash -c 'a={}; b=$((a+'$STEP')); [ $b -gt '$N' ] && b='$N'; node render.mjs part out/parts/$(printf %05d $a).mp4 $a $b'
+for f in out/parts/*.mp4; do echo "file 'parts/$(basename $f)'"; done > out/list.txt
+ffmpeg -v error -y -f concat -safe 0 -i out/list.txt -i out/audio.wav -map 0:v -map 1:a -c:v libx264 -preset medium -crf 18 -maxrate 24M -bufsize 48M -pix_fmt yuv420p -af loudnorm=I=-15:TP=-1.2:LRA=11 -ar 48000 -c:a aac -b:a 256k -shortest -movflags +faststart out/fight.mp4

@@ -1,0 +1,5 @@
+# 원작 게임 이미지·음성·영상은 공개 저장소에 올리지 않는다
+fight/assets/spr/
+fight/out/
+__pycache__/
+node_modules/
