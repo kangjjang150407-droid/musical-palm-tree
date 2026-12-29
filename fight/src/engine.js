@@ -1,5 +1,5 @@
 // WebGL2 VFX 엔진: HDR 장면 → 블룸 → 왜곡/색수차/반사 합성
-export const W = 1920, H = 1080;
+export const W = 2560, H = 1440;
 const NOISE = `uniform sampler2D uN; // R:fbm G:비늘 경계 B:비늘 번호 A:세로줄
 float ss(float a,float b,float x){return smoothstep(a,b,x);}`;
 const VWORLD = `uniform vec4 uCam; // x,y,배율,회전
@@ -115,7 +115,7 @@ void main(){vec4 t=texture(uT,uv);
   up: [FS, HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uT,uB;uniform vec2 uPx;uniform float uK;void main(){vec2 p=uPx;vec3 c=vec3(0);
  c+=texture(uT,uv+p*vec2(1,1)).rgb+texture(uT,uv+p*vec2(-1,1)).rgb+texture(uT,uv+p*vec2(1,-1)).rgb+texture(uT,uv-p).rgb;
  c+=2.*(texture(uT,uv+p*vec2(1.4,0)).rgb+texture(uT,uv-p*vec2(1.4,0)).rgb+texture(uT,uv+p*vec2(0,1.4)).rgb+texture(uT,uv-p*vec2(0,1.4)).rgb);o=vec4(c/12.*uK+texture(uB,uv).rgb,1);}`],
-  comp: [FS, HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uT,uBl,uBs;uniform vec4 uRing[4];uniform float uCA,uBlur,uFlash,uInv,uFade,uBar,uGround,uTime,uVig,uPaper;uniform vec3 uFlashC;uniform vec2 uFocus;
+  comp: [FS, HEAD + `in vec2 uv;out vec4 o;uniform sampler2D uT,uBl,uBs,uN;uniform vec4 uRing[4];uniform float uCA,uBlur,uFlash,uInv,uFade,uBar,uGround,uTime,uVig,uPaper,uLine;uniform vec3 uFlashC;uniform vec2 uFocus;
 float ss(float a,float b,float x){return smoothstep(a,b,x);}
 void main(){vec2 p=uv;vec2 as=vec2(16./9.,1.);vec2 off=vec2(0);
  for(int i=0;i<4;i++){vec2 d=(p-uRing[i].xy)*as;float r=length(d);float w=.055+uRing[i].z*.12;float x=(r-uRing[i].z)/w;off-=normalize(d+1e-5)*exp(-x*x)*x*uRing[i].w/as;}
@@ -128,8 +128,10 @@ void main(){vec2 p=uv;vec2 as=vec2(16./9.,1.);vec2 off=vec2(0);
   c=max(c,0.);float m=max(c.r,max(c.g,c.b));vec3 h=c/max(m,1e-4);float tm=m<.65?m:.65+.35*(1.-exp(-(m-.65)/.75));c=h*tm;c=mix(c,vec3(tm),ss(2.6,8.,m)*.80);}
  c*=1.-uVig*pow(length((uv-.5)*vec2(1.15,1.)),2.2)*1.7;
  c=pow(max(c,0.),vec3(1./1.75));if(uPaper>.5)c=pow(c,vec3(1.75));
+ // 집중선
+ if(uLine>.01){vec2 d=(uv-uFocus)*as;float r=length(d),an=atan(d.y,d.x)/6.2832+.5;float s=floor(uTime*24.)*.137;float n=texture(uN,vec2(an*9.,s)).r*.55+texture(uN,vec2(an*31.,s+.4)).r*.45;float k=ss(.50,.60,n+(r-.62)*.34)*ss(.40,.85,r);c=mix(c,vec3(.02,.012,.03),k*uLine*.8);}
  c=mix(c,uFlashC,uFlash);if(uInv>.5){float l=dot(c,vec3(.3,.5,.2));l=ss(.38,.80,l);c=vec3(1.-l);}
- float n=fract(sin(dot(uv*vec2(1920,1080)+uTime*61.,vec2(12.9898,78.233)))*43758.5453);c+=(n-.5)*.022*(1.-uPaper);
+ float n=fract(sin(dot(uv*vec2(1920,1080)+uTime*61.,vec2(12.9898,78.233)))*43758.5453);c+=(n-.5)*.007*(1.-uPaper);
  c*=uFade;if(abs(uv.y-.5)>.5-uBar)c=vec3(0);o=vec4(c,1);}`],
 };
 
@@ -181,6 +183,6 @@ export class Engine {
   end() { const gl = this.gl, q = this.post; gl.disable(gl.BLEND); let src = this.scene;
     if (!q.paper) { this.mips.forEach((m, i) => { this.target(m); if (i === 0) this.use('bright', {}, { uT: src.t }); else this.use('down', { uPx: [1 / src.w, 1 / src.h] }, { uT: src.t }); this.quadDraw(); src = m; }); for (let i = 4; i >= 0; i--) { this.target(this.ups[i]); this.use('up', { uPx: [1 / src.w, 1 / src.h], uK: .86 }, { uT: src.t, uB: this.mips[i].t }); this.quadDraw(); src = this.ups[i]; } }
     this.target(null); const R = new Float32Array(16); (q.rings || []).slice(0, 4).forEach((r, i) => R.set(r, i * 4));
-    this.use('comp', { uRing: R, uCA: q.ca, uBlur: q.blur, uFlash: q.flash, uFlashC: q.flashC || [1, 1, 1], uInv: q.inv ? 1 : 0, uFade: q.fade, uBar: q.bar, uGround: q.ground, uVig: q.vig, uPaper: q.paper, uFocus: q.focus || [.5, .5] }, { uT: this.scene.t, uBl: this.ups[0].t, uBs: this.ups[2].t }); this.quadDraw(); }
+    this.use('comp', { uRing: R, uCA: q.ca, uBlur: q.blur, uFlash: q.flash, uFlashC: q.flashC || [1, 1, 1], uInv: q.inv ? 1 : 0, uFade: q.fade, uBar: q.bar, uGround: q.ground, uVig: q.vig, uLine: q.line || 0, uPaper: q.paper, uFocus: q.focus || [.5, .5] }, { uT: this.scene.t, uBl: this.ups[0].t, uBs: this.ups[2].t }); this.quadDraw(); }
   overlay(p) { const gl = this.gl; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.plate({ ...p, scr: 1, kind: 2 }); }
 }
